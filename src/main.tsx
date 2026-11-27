@@ -1,19 +1,12 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { gsap } from 'gsap';
 import type { FormEvent, ReactNode } from 'react';
-import { createRoot } from 'react-dom/client';
 import { ArrowRight, MapPin, CircleCheck, MessageCircle, FileText, Hammer, House, Mail, Phone, Menu, X, ChevronLeft, ChevronRight, UsersRound } from 'lucide-react';
-import '@fontsource/roboto/latin-400.css';
-import '@fontsource/roboto/latin-500.css';
-import '@fontsource/roboto/latin-500-italic.css';
-import '@fontsource/roboto/latin-700.css';
-import '@fontsource/roboto/latin-900.css';
 import { company, navigation, services, projects } from './config';
 import { validateContact, submitContact } from './contact';
 import type { ContactFields, ContactErrors } from './contact';
 import { trackSuccessfulQuotation } from './analytics';
 import { CookieConsent } from './CookieConsent';
-import './styles.css';
 
 function Logo({ footer = false }: { footer?: boolean }) {
   return <a className={`logo ${footer ? 'logo-footer' : ''}`} href="#etusivu" aria-label={`${company.displayName} – etusivu`}>
@@ -57,6 +50,10 @@ function Hero() {
   const heroRef = useRef<HTMLElement>(null);
   const entranceRef = useRef<gsap.core.Timeline | null>(null);
   useLayoutEffect(() => {
+    const html = document.documentElement;
+    const prerendered = heroRef.current?.closest('[data-prerendered]');
+    // If the startup guard timed out, the content is already visible. Leave it visible.
+    if (prerendered && !html.classList.contains('hero-intro-pending')) return;
     const media = gsap.matchMedia();
     media.add('(prefers-reduced-motion: no-preference)', () => {
       const select = gsap.utils.selector(heroRef.current);
@@ -74,6 +71,7 @@ function Hero() {
         .from(select('.hero-review'), { opacity: 0, y: 6, duration: 0.55, clearProps: 'opacity,transform' }, 0.65);
       return () => { entranceRef.current = null; };
     }, heroRef.current!);
+    html.classList.remove('hero-intro-pending');
     return () => media.revert();
   }, []);
   useEffect(() => {
@@ -93,7 +91,7 @@ function Hero() {
       <h1 id="hero-heading">Remontit ja<br />saneeraukset<br /><span>Nurmijärvellä</span></h1>
       <p className="hero-description">Teemme pintaremontteja, maalaustöitä ja muita saneeraustöitä huolellisesti Nurmijärvellä ja lähialueilla.</p>
       <div className="hero-actions"><a href="#yhteystiedot" className="button">Pyydä tarjous <ArrowRight size={19} /></a><a href="#palvelut" className="button button-outline">Katso palvelut</a></div>
-      <div className="hero-audience"><span className="hero-audience-icon" aria-hidden="true"><UsersRound size={28} strokeWidth={1.8} /></span><div><h3>Yksityisille ja yrityksille</h3><p>Samat korkeat laatuvaatimukset kaikille asiakkaillemme.</p></div></div>
+      <div className="hero-audience"><span className="hero-audience-icon" aria-hidden="true"><UsersRound size={28} strokeWidth={1.8} /></span><div><h2>Yksityisille ja yrityksille</h2><p>Samat korkeat laatuvaatimukset kaikille asiakkaillemme.</p></div></div>
       <figure className="hero-review">
         <div className="hero-review-rating"><span className="hero-review-stars" role="img" aria-label="5 tähteä viidestä">★★★★★</span><span className="hero-review-source">Google-arvostelu</span></div>
         <blockquote>”Nopea kommunikointi, erinomainen palvelu ja työn lopputulos oli enemmän kuin tarvitsimme!”</blockquote>
@@ -149,6 +147,9 @@ function Process() { return <section className="process" aria-labelledby="proces
 </div></section>; }
 const emptyFields: ContactFields = { name: '', email: '', phone: '', location: '', message: '' };
 function Contact({ chosen }: { chosen: string }) {
+  // A static form needs its submit handler before native submission is allowed.
+  const [interactive, setInteractive] = useState(false);
+  useEffect(() => { setInteractive(true); }, []);
   const [values, setValues] = useState<ContactFields>(emptyFields);
   const [errors, setErrors] = useState<ContactErrors>({});
   const [status, setStatus] = useState<'idle' | 'busy' | 'success' | 'error'>('idle');
@@ -187,16 +188,19 @@ function Contact({ chosen }: { chosen: string }) {
     <div className="contact-copy reveal"><Eyebrow>Ota yhteyttä</Eyebrow><h2 id="contact-heading">Pyydä tarjous</h2><p>Kerro meille kohteestasi. Vastaamme mielellämme kysymyksiisi ja sovimme maksuttoman kartoituskäynnin, mikäli kohde sitä vaatii.</p>
       <dl className="contact-details"><div><dt><span className="icon-circle"><House size={23} /></span>Yritys</dt><dd>{company.officialName}</dd></div><div><dt><span className="icon-circle"><MapPin size={23} /></span>Sijainti</dt><dd>{company.locality}</dd></div>{company.phone && <div><dt><span className="icon-circle"><Phone size={23} /></span>Puhelin</dt><dd><a href={`tel:${company.phoneHref}`}>{company.phone}</a></dd></div>}<div><dt><span className="icon-circle"><Mail size={23} /></span>Sähköposti</dt><dd><a href={`mailto:${company.email}`}>{company.email}</a></dd></div></dl>
     </div>
-    <form ref={form} className="contact-form reveal" onSubmit={onSubmit} noValidate aria-label="Tarjouspyyntö">
+    <form ref={form} className="contact-form reveal" method="post" onSubmit={onSubmit} noValidate aria-label="Tarjouspyyntö">
       {field('name', 'Nimi', 'text', true)}{field('email', 'Sähköposti', 'email', true)}{field('phone', 'Puhelin', 'tel')}{field('location', 'Remonttikohteen sijainti', 'text', true)}{field('message', 'Kerro lyhyesti projektistasi', 'text', true)}
-      <button className="button submit-button" type="submit" disabled={status === 'busy'}>{status === 'busy' ? 'Lähetetään...' : 'Lähetä viesti'}<ArrowRight size={19} /></button>
+      <button className="button submit-button" type="submit" disabled={!interactive || status === 'busy'}>{status === 'busy' ? 'Lähetetään...' : 'Lähetä viesti'}<ArrowRight size={19} /></button>
       <div className="form-status" role="status" aria-live="polite">{status === 'success' && <p>Kiitos yhteydenotostasi! Tarjouspyyntösi on lähetetty onnistuneesti. Otamme sinuun yhteyttä mahdollisimman pian.</p>}{status === 'error' && <p>Viestin lähettäminen epäonnistui. Yritä uudelleen tai ota yhteyttä sähköpostitse: <a href={`mailto:${company.email}`}>tehopiha@gmail.com</a>.</p>}</div>
     </form>
   </div></section>;
 }
-function Footer({ legal, cookieSettings }: { legal: (type: 'privacy' | 'cookies') => void; cookieSettings: () => void }) { return <footer className="footer"><div className="container footer-grid">
+function Footer({ legal, cookieSettings, initialYear }: { legal: (type: 'privacy' | 'cookies') => void; cookieSettings: () => void; initialYear: number }) {
+  const [year, setYear] = useState(initialYear);
+  useEffect(() => { setYear(new Date().getFullYear()); }, []);
+  return <footer className="footer"><div className="container footer-grid">
   <div><Logo footer /><p className="official-company">{company.officialName}</p><p className="business-id">Y-tunnus: {company.businessId}</p><p>Remontit ja saneeraukset Nurmijärvellä</p></div><div className="footer-links"><h3>Pikalinkit</h3><nav aria-label="Alatunnisteen valikko">{navigation.map(item => <a href={`#${item.id}`} key={item.id}>{item.label}</a>)}</nav></div><div className="footer-contact"><h3>Yhteystiedot</h3><p><MapPin size={16} />{company.locality}</p><a href={`mailto:${company.email}`}><Mail size={16} />{company.email}</a>{company.phone && <a href={`tel:${company.phoneHref}`}><Phone size={16} />{company.phone}</a>}<h3 style={{ marginTop: 16 }}>Yhteyshenkilöt</h3><p>Eemeli Mouhu</p><p>Noora Asikainen</p></div>
-  </div><div className="footer-bottom"><div className="container"><p>© {new Date().getFullYear()} {company.officialName}. Kaikki oikeudet pidätetään.</p><div><button onClick={() => legal('privacy')}>Tietosuojaseloste</button><button onClick={() => legal('cookies')}>Evästekäytäntö</button><button onClick={cookieSettings}>Evästeasetukset</button></div></div><p className="footer-credit">Sivuston toteutus: <a href="https://aatosmarketing.fi/">Aatos Marketing</a></p></div>
+  </div><div className="footer-bottom"><div className="container"><p>© {year} {company.officialName}. Kaikki oikeudet pidätetään.</p><div><button onClick={() => legal('privacy')}>Tietosuojaseloste</button><button onClick={() => legal('cookies')}>Evästekäytäntö</button><button onClick={cookieSettings}>Evästeasetukset</button></div></div><p className="footer-credit">Sivuston toteutus: <a href="https://aatosmarketing.fi/">Aatos Marketing</a></p></div>
 </footer>; }
 type Modal = { type: 'gallery'; index: number } | { type: 'privacy' | 'cookies' } | null;
 function SiteDialog({ modal, close, navigate }: { modal: Modal; close: () => void; navigate: (index: number) => void }) {
@@ -230,15 +234,20 @@ function SiteDialog({ modal, close, navigate }: { modal: Modal; close: () => voi
     </>}</div>}
   </dialog>;
 }
-function App() {
+export function App({ initialYear }: { initialYear: number }) {
   const [chosen, setChosen] = useState(''); const [modal, setModal] = useState<Modal>(null);
   const [cookieSettingsOpen, setCookieSettingsOpen] = useState(false);
   useEffect(() => {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const observer = new IntersectionObserver(entries => { entries.forEach(entry => { if (entry.isIntersecting) { entry.target.classList.add('is-visible'); observer.unobserve(entry.target); } }); }, { threshold: 0.08 });
-    document.querySelectorAll('.reveal').forEach(el => { el.classList.add('reveal-ready'); observer.observe(el); });
+    const prerendered = document.querySelector('#root[data-prerendered]');
+    document.querySelectorAll('.reveal').forEach(el => {
+      // Keep content that was already on screen visible during hydration.
+      if (prerendered && el.getBoundingClientRect().top < window.innerHeight) return;
+      el.classList.add('reveal-ready');
+      observer.observe(el);
+    });
     return () => observer.disconnect();
   }, []);
-  return <><a className="skip-link" href="#main">Siirry sisältöön</a><Header /><main id="main"><Hero /><Services choose={setChosen} /><WhyChooseUs /><Projects view={index => setModal({ type: 'gallery', index })} /><Process /><Contact chosen={chosen} /></main><Footer legal={type => setModal({ type })} cookieSettings={() => setCookieSettingsOpen(true)} /><CookieConsent settingsOpen={cookieSettingsOpen} closeSettings={() => setCookieSettingsOpen(false)} openPolicy={() => { setCookieSettingsOpen(false); setModal({ type: 'cookies' }); }} /><SiteDialog modal={modal} close={() => setModal(null)} navigate={index => setModal({ type: 'gallery', index })} /></>;
+  return <><a className="skip-link" href="#main">Siirry sisältöön</a><Header /><main id="main"><Hero /><Services choose={setChosen} /><WhyChooseUs /><Projects view={index => setModal({ type: 'gallery', index })} /><Process /><Contact chosen={chosen} /></main><Footer legal={type => setModal({ type })} cookieSettings={() => setCookieSettingsOpen(true)} initialYear={initialYear} /><CookieConsent settingsOpen={cookieSettingsOpen} closeSettings={() => setCookieSettingsOpen(false)} openPolicy={() => { setCookieSettingsOpen(false); setModal({ type: 'cookies' }); }} /><SiteDialog modal={modal} close={() => setModal(null)} navigate={index => setModal({ type: 'gallery', index })} /></>;
 }
-createRoot(document.getElementById('root')!).render(<React.StrictMode><App /></React.StrictMode>);

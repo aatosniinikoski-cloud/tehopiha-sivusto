@@ -4,10 +4,14 @@ import { getAnalyticsConsent, initializeAnalyticsConsent, setAnalyticsConsent, s
 export function CookieConsent({ settingsOpen, closeSettings, openPolicy }: {
   settingsOpen: boolean; closeSettings: () => void; openPolicy: () => void;
 }) {
-  const consent = useSyncExternalStore(subscribeAnalyticsConsent, getAnalyticsConsent);
+  const consent = useSyncExternalStore(subscribeAnalyticsConsent, getAnalyticsConsent, () => null);
   const ref = useRef<HTMLDialogElement>(null);
   const [notice, setNotice] = useState('');
-  useEffect(() => { initializeAnalyticsConsent(); }, []);
+  const [initialized, setInitialized] = useState(false);
+  useEffect(() => {
+    initializeAnalyticsConsent();
+    setInitialized(true);
+  }, []);
   useEffect(() => {
     if (settingsOpen && !ref.current?.open) ref.current?.showModal();
     else if (!settingsOpen && ref.current?.open) ref.current.close();
@@ -22,7 +26,7 @@ export function CookieConsent({ settingsOpen, closeSettings, openPolicy }: {
     <button className="button button-light" onClick={() => choose('denied')}>Hylkää evästeet</button>
   </div>;
   return <>
-    {consent === null && !settingsOpen && <section className="consent-banner" aria-labelledby="consent-heading" aria-describedby="consent-description">
+    {initialized && consent === null && !settingsOpen && <section className="consent-banner" aria-labelledby="consent-heading" aria-describedby="consent-description">
       <div><h2 id="consent-heading">Evästeet</h2><p id="consent-description">Käytämme luvallasi Google Analyticsia kävijämäärien ja sivuston käytön ymmärtämiseen. Ilman hyväksyntää analytiikkaa ei ladata. Voit käyttää sivustoa ja lähettää tarjouspyynnön myös ilman analytiikkaa.</p><button className="consent-policy" onClick={openPolicy}>Lue evästekäytäntö</button></div>
       {actions}
     </section>}
